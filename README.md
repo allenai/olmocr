@@ -307,6 +307,19 @@ olmOCR: Unlocking Trillions of Tokens in PDFs with Vision Language Models
 ...
 ```
 
+#### Reusing a Workspace
+
+The workspace holds the queue, completion markers, and outputs. `--pdfs` adds input paths
+to that queue. A run processes unfinished groups in the workspace, including groups added
+by earlier runs. To resume an interrupted run, use the same workspace and inference
+options and omit `--pdfs`. For an independent batch or comparison, use a new workspace.
+
+Each process loads its work list at startup and exits when that list is exhausted. To
+queue more files, run olmOCR again with `--pdfs`. Workers that have already started
+will not pick up the newly added groups. Use separate local workspace directories
+for independent runs. For parallel processing of one shared queue, see the
+[S3 worker setup](#multi-node--cluster-usage).
+
 ### Using an Inference Provider or External Server
 
 If you have a vLLM server already running elsewhere (or any inference platform implementing the OpenAI API), you can point olmOCR to use it instead of spawning a local instance.
@@ -368,7 +381,10 @@ This sets up a simple work queue in your AWS bucket and starts converting PDFs.
 olmocr s3://my_s3_bucket/pdfworkspaces/exampleworkspace
 ```
 
-They will automatically start grabbing items from the same workspace queue.
+They start grabbing items from the same workspace queue. Wait for the first worker to
+initialize its queue before starting the others, and use `--pdfs` from one process
+at a time. When adding more work to that workspace, start workers after the new
+groups have been added so they load the updated list.
 
 #### Using Beaker for Cluster Execution
 
