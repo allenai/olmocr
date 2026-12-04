@@ -132,6 +132,31 @@ class TestParseHtmlTables(unittest.TestCase):
 
         self.assertFalse(data.is_rectangular)
 
+    def test_zero_rowspan_stops_at_the_end_of_each_row_group(self):
+        template = """
+            <table>
+                <thead>
+                    <tr><th rowspan="{header}">Track</th><th colspan="2">Location</th></tr>
+                    <tr><th>Longitude</th><th>Latitude</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>X</td><td>1</td><td>2</td></tr>
+                    <tr><td rowspan="{body}">Y</td><td>3</td><td>4</td></tr>
+                    <tr><td>5</td><td>6</td></tr>
+                </tbody>
+                <tbody><tr><td>Z</td><td>7</td><td>8</td></tr></tbody>
+            </table>
+        """
+        actual = parse_html_tables(template.format(header=0, body=0))[0]
+        expected = parse_html_tables(template.format(header=2, body=2))[0]
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual.cell_text[(5, 0)], "Z")
+        self.assertIn((0, 0), actual.top_heading_relations(2, 0))
+
+    def test_zero_rowspan_without_an_explicit_row_group(self):
+        template = '<table><tr><td rowspan="{}">X</td><td>1</td></tr><tr><td>2</td></tr></table>'
+        self.assertEqual(parse_html_tables(template.format(0)), parse_html_tables(template.format(2)))
+
     def test_extra_rowspans(self):
         data = parse_html_tables("""
                     <table border="1">

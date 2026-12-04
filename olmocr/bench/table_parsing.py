@@ -409,9 +409,7 @@ def parse_html_tables(html_content: str) -> List[TableData]:
             continue
 
         row_specs: List[List[Dict[str, Union[str, int, bool]]]] = []
-        total_rows = len(rows)
-
-        for row_idx, row in enumerate(rows):
+        for row in rows:
             cells = row.find_all(["th", "td"], recursive=False)
             heading_context = row.find_parent("thead") is not None
 
@@ -429,7 +427,7 @@ def parse_html_tables(html_content: str) -> List[TableData]:
 
                 # HTML specifies rowspan=0 to extend to the end of the table section
                 if isinstance(raw_rowspan, str) and raw_rowspan.strip() == "0":
-                    rowspan = max(1, total_rows - row_idx)
+                    rowspan = 1 + len(row.find_next_siblings("tr"))
 
                 is_heading = cell.name == "th" or heading_context
 
