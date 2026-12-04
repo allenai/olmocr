@@ -50,11 +50,11 @@ class TestNormalizeText(unittest.TestCase):
         self.assertEqual(normalize_text(""), "")
 
     def test_brs(self):
-        """Test that empty input returns empty output"""
-        self.assertEqual(normalize_text("Hello<br>everyone"), "Hello everyone")
-        self.assertEqual(normalize_text("Hello<br>everyone"), normalize_text("Hello\neveryone"))
-        self.assertEqual(normalize_text("Hello<br/>everyone"), "Hello everyone")
-        self.assertEqual(normalize_text("Hello<br/>everyone"), normalize_text("Hello\neveryone"))
+        """Bare HTML line breaks normalize like line-wrapped text from a PDF."""
+        for tag in ("<br>", "<br/>", "<br />", "<BR />", "<Br>"):
+            with self.subTest(tag=tag):
+                self.assertEqual(normalize_text(f"Hello{tag}everyone"), normalize_text("Hello\neveryone"))
+        self.assertEqual(normalize_text("Hello<bracket>everyone"), "Hello<bracket>everyone")
 
     def test_two_stars(self):
         self.assertEqual(
