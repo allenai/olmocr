@@ -48,8 +48,8 @@ def normalize_text(md_content: str) -> str:
     if md_content is None:
         return None
 
-    # Normalize <br> and <br/> to newlines
-    md_content = re.sub(r"<br/?>", " ", md_content)
+    # Treat a bare HTML line break like a newline in the transcription.
+    md_content = re.sub(r"<br[ \t\n\r\f]*/?>", " ", md_content, flags=re.IGNORECASE)
 
     # Remove markdown bold formatting (** or __ for bold)
     md_content = re.sub(r"\*\*(.*?)\*\*", r"\1", md_content)
