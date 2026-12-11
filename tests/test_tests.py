@@ -399,6 +399,21 @@ class TestTableTest(unittest.TestCase):
         self.assertEqual(tables[0].cell_text[1, 1], "Cell A2")
         self.assertEqual(tables[0].cell_text[2, 2], "Cell B3")
 
+    def test_markdown_table_escaped_pipes(self):
+        content = r"""
+| Code | Value |
+| ---- | ----- |
+| A\|B | 7 |
+| C\\| 8\|
+"""
+        test = TableTest(pdf="test.pdf", page=1, id="test_id", type=TestType.TABLE.value, cell="A|B", right="7")
+        passed, explanation = test.run(content)
+        self.assertTrue(passed, explanation)
+
+        table = parse_markdown_tables(content)[0]
+        self.assertTrue(table.is_rectangular)
+        self.assertEqual(table.cell_text[2, 1], "8|")
+
     def test_match_cell(self):
         """Test finding a cell in a table"""
         test = TableTest(pdf="test.pdf", page=1, id="test_id", type=TestType.TABLE.value, cell="Cell A2")
