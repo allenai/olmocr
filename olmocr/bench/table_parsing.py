@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple, Union
@@ -372,8 +373,15 @@ def _process_table_lines(table_lines: List[str]) -> List[List[str]]:
         if line.strip() and all(c in "- :|" for c in line):
             continue
 
-        # Process the cells in this row
-        cells = [cell.strip() for cell in line.split("|")]
+        # Match backslash pairs first so only an unescaped pipe starts a new cell.
+        cells = []
+        start = 0
+        for match in re.finditer(r"\\\\|\\\||\|", line):
+            if match[0] == "|":
+                cells.append(line[start : match.start()])
+                start = match.end()
+        cells.append(line[start:])
+        cells = [cell.replace(r"\|", "|").strip() for cell in cells]
 
         # Remove empty cells at the beginning and end (caused by leading/trailing pipes)
         if cells and cells[0] == "":
