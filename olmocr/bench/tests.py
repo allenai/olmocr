@@ -698,69 +698,55 @@ class FootnoteTest(BasePDFTest):
             # Remove all non-alphanumeric characters and normalize
             return "".join(c for c in normalize_text(text) if c.isalnum()).lower()
 
-        # Check appears_before_marker if provided
-        before_found = False if self.appears_before_marker else True
-        if self.appears_before_marker:
-            clean_target_before = clean_for_comparison(self.appears_before_marker)
-            threshold = 1.0 - (self.max_diffs / (len(self.appears_before_marker) if len(self.appears_before_marker) > 0 else 1))
+        def threshold_for(target: str) -> float:
+            return 1.0 - (self.max_diffs / (len(target) if len(target) > 0 else 1))
 
-            for pos in marker_positions:
+        clean_target_before = clean_for_comparison(self.appears_before_marker) if self.appears_before_marker else None
+        clean_target_after = clean_for_comparison(self.appears_after_marker) if self.appears_after_marker else None
+        threshold_before = threshold_for(self.appears_before_marker) if self.appears_before_marker else 1.0
+        threshold_after = threshold_for(self.appears_after_marker) if self.appears_after_marker else 1.0
+
+        # Both anchors must match the same occurrence of the marker: with two
+        # occurrences, one anchor each is not the passage they describe.
+        for pos in marker_positions:
+            if clean_target_before is not None:
                 # Get text before this marker position
                 start_pos = max(0, pos["start"] - 200)  # Look back up to 200 chars
-                text_before = md_content[start_pos : pos["start"]]
+                clean_text_before = clean_for_comparison(md_content[start_pos : pos["start"]])
+                if not clean_text_before:
+                    continue
+                # Use partial_ratio on the last portion that's roughly the
+                # size of the target: it must appear at the end.
+                check_length = min(len(clean_text_before), len(clean_target_before) * 2)
+                text_to_check = clean_text_before[-check_length:]
+                similarity = fuzz.partial_ratio(clean_target_before, text_to_check) / 100.0
+                if similarity < threshold_before:
+                    continue
 
-                # Clean the text before for comparison
-                clean_text_before = clean_for_comparison(text_before)
-
-                # Check if appears_before_marker is at the end of this text (using fuzzy matching)
-                if clean_text_before:
-                    # Use partial_ratio to check if target appears at the end
-                    # We'll check the last portion that's roughly the size of our target
-                    check_length = min(len(clean_text_before), len(clean_target_before) * 2)
-                    text_to_check = clean_text_before[-check_length:] if check_length > 0 else clean_text_before
-
-                    similarity = fuzz.partial_ratio(clean_target_before, text_to_check) / 100.0
-                    if similarity >= threshold:
-                        before_found = True
-                        break
-
-        # Check appears_after_marker if provided
-        after_found = False if self.appears_after_marker else True
-        if self.appears_after_marker:
-            clean_target_after = clean_for_comparison(self.appears_after_marker)
-            threshold = 1.0 - (self.max_diffs / (len(self.appears_after_marker) if len(self.appears_after_marker) > 0 else 1))
-
-            for pos in marker_positions:
+            if clean_target_after is not None:
                 # Get text after this marker position
-                end_pos = min(len(md_content), pos["end"] + 200)  # Look ahead up to 200 chars
-                text_after = md_content[pos["end"] : end_pos]
+                end_pos = min(len(md_content), pos["end"] + 200)  # Look ahead 200 chars
+                clean_text_after = clean_for_comparison(md_content[pos["end"] : end_pos])
+                if not clean_text_after:
+                    continue
+                # Use partial_ratio on the first portion that's roughly the
+                # size of the target: it must appear at the beginning.
+                check_length = min(len(clean_text_after), len(clean_target_after) * 2)
+                text_to_check = clean_text_after[:check_length]
+                similarity = fuzz.partial_ratio(clean_target_after, text_to_check) / 100.0
+                if similarity < threshold_after:
+                    continue
 
-                # Clean the text after for comparison
-                clean_text_after = clean_for_comparison(text_after)
-
-                # Check if appears_after_marker is at the beginning of this text (using fuzzy matching)
-                if clean_text_after:
-                    # Use partial_ratio to check if target appears at the beginning
-                    # We'll check the first portion that's roughly the size of our target
-                    check_length = min(len(clean_text_after), len(clean_target_after) * 2)
-                    text_to_check = clean_text_after[:check_length] if check_length > 0 else clean_text_after
-
-                    similarity = fuzz.partial_ratio(clean_target_after, text_to_check) / 100.0
-                    if similarity >= threshold:
-                        after_found = True
-                        break
+            return True, ""
 
         # Build failure message if needed
         failures = []
-        if self.appears_before_marker and not before_found:
+        if clean_target_before is not None:
             failures.append(f"Text '{self.appears_before_marker[:40]}...' not found before any occurrence of marker '{self.marker}'")
-        if self.appears_after_marker and not after_found:
+        if clean_target_after is not None:
             failures.append(f"Text '{self.appears_after_marker[:40]}...' not found after any occurrence of marker '{self.marker}'")
 
-        if failures:
-            return False, "; ".join(failures)
-        else:
-            return True, ""
+        return False, "; ".join(failures)
 
 
 def load_single_test(data: Union[str, Dict]) -> BasePDFTest:

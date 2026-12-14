@@ -1965,10 +1965,15 @@ class TestFootnoteTest(unittest.TestCase):
             appears_after_marker="documented here",
         )
 
-        # Test when both conditions are met (can be at different occurrences)
-        content = "This is an important fact[^1] and also[^1] documented here."
+        # Both anchors must match the same occurrence: with the markers far
+        # apart, one anchor each is not enough.
+        content = (
+            "This is an important fact[^1] "
+            + "x" * 250
+            + " and also[^1] documented here."
+        )
         result, _ = test.run(content)
-        self.assertTrue(result)
+        self.assertFalse(result)
 
         # Test when both conditions are met at same occurrence
         content = "This is an important fact[^1] documented here in the text."
@@ -1980,9 +1985,31 @@ class TestFootnoteTest(unittest.TestCase):
         result, explanation = test.run(content)
         self.assertFalse(result)
 
+        # The second marker has both anchors around it.
         content = "Thiis is something else [^1] and also an important fact [^1] documented here."
         result, _ = test.run(content)
         self.assertTrue(result)
+
+    def test_both_anchors_must_match_the_same_occurrence(self):
+        """#491: a before anchor at one marker and an after anchor at another is a fail."""
+        test = FootnoteTest(
+            pdf="test.pdf",
+            page=1,
+            id="test_id",
+            type=TestType.FOOTNOTE.value,
+            marker="1",
+            appears_before_marker="Eligible applicants",
+            appears_after_marker="may enter",
+        )
+
+        self.assertTrue(test.run("Eligible applicants[^1] may enter.")[0])
+
+        filler = "x" * 250
+        result, explanation = test.run(
+            f"Eligible applicants[^1] {filler} [^1] may enter."
+        )
+        self.assertFalse(result)
+        self.assertIn("not found", explanation)
 
     def test_fuzzy_matching_for_appears_before(self):
         """Test fuzzy matching with max_diffs for appears_before_marker"""
