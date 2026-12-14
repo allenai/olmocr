@@ -15,6 +15,7 @@ Pairwise permutation tests are conducted between specific candidate pairs.
 
 import argparse
 import glob
+import json
 import os
 import random
 import re
@@ -159,6 +160,55 @@ def evaluate_candidate(
     return (overall_score, len(all_tests), candidate_errors, test_failures, test_type_breakdown, all_test_scores, test_results)
 
 
+def build_json_report_entry(
+    *,
+    candidate_name: str,
+    average_score: float,
+    total_tests: int,
+    errors: list[str],
+    test_type_breakdown: dict[str, list[float]],
+    confidence_interval: tuple[float, float],
+    confidence_level: float,
+    jsonl_results: dict[str, dict],
+) -> dict:
+    """Build one candidate entry of the JSON report.
+
+    It holds the summary that is printed to stdout: the average score with its
+    confidence interval, the per-test-type averages and the per-JSONL pass rates.
+    """
+    return {
+        "candidate": candidate_name,
+        "average_score": average_score,
+        "total_tests": total_tests,
+        "errors": list(errors),
+        "confidence_interval": {
+            "low": confidence_interval[0],
+            "high": confidence_interval[1],
+            "level": confidence_level,
+        },
+        "test_types": {
+            test_type: {
+                "average_pass_rate": (sum(scores) / len(scores) if scores else 0.0),
+                "num_tests": len(scores),
+            }
+            for test_type, scores in sorted(test_type_breakdown.items())
+        },
+        "jsonl_files": {
+            jsonl_file: {
+                "passed": results["passed"],
+                "total": results["total"],
+                "pass_rate": (
+                    results["passed"] / results["total"]
+                    if results["total"] > 0
+                    else 0.0
+                ),
+            }
+            for jsonl_file, results in sorted(jsonl_results.items())
+            if results["total"] > 0
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run OLMOCR Bench.")
     parser.add_argument(
@@ -183,11 +233,12 @@ def main():
         "--confidence_level",
         type=float,
         default=0.95,
-        help="Confidence level for interval calculation (default: 0.95 for 95% CI).",
+        help="Confidence level for interval calculation (default: 0.95 for 95%% CI).",
     )
     # New arguments
     parser.add_argument("--sample", type=int, default=None, help="Randomly sample N tests to run instead of all tests.")
     parser.add_argument("--test_report", type=str, default=None, help="Generate an HTML report of test results. Provide a filename (e.g., results.html).")
+    parser.add_argument("--json_report", type=str, default=None, help="Generate a JSON report of the summary. Provide a filename (e.g., results.json).")
     parser.add_argument(
         "--output_failed", type=str, default=None, help="Output a JSONL file containing tests that failed across all candidates. Provide a filename."
     )
@@ -278,6 +329,7 @@ def main():
     candidate_folders.sort()
 
     summary = []
+    json_report: list[dict] = []
     test_results_by_candidate = {}
     print("\nRunning tests for each candidate:")
     # Process candidates sequentially so that each candidate's progress bar is distinct.
@@ -389,6 +441,18 @@ def main():
 
         # Update the overall_score in the summary list for later use (e.g., in permutation tests)
         summary[idx] = (candidate_name, new_overall_score, total_tests, candidate_errors, summary[idx][4], test_type_breakdown, ci, summary[idx][7])
+        json_report.append(
+            build_json_report_entry(
+                candidate_name=candidate_name,
+                average_score=new_overall_score,
+                total_tests=total_tests,
+                errors=candidate_errors,
+                test_type_breakdown=test_type_breakdown,
+                confidence_interval=ci,
+                confidence_level=ci_level,
+                jsonl_results=jsonl_results,
+            )
+        )
 
         if candidate_errors:
             status = "FAILED (errors)"
@@ -416,6 +480,12 @@ def main():
     # Generate HTML report if requested
     if args.test_report:
         generate_html_report(test_results_by_candidate, pdf_folder, args.test_report, max_reports=args.max_reports, test_to_jsonl=test_to_jsonl)
+
+    # Write the summary as JSON if requested
+    if args.json_report:
+        with open(args.json_report, "w") as f:
+            json.dump(json_report, f, indent=2)
+        print(f"\nJSON report written to {args.json_report}")
 
     # Output tests that failed across all candidates if requested
     if args.output_failed:
