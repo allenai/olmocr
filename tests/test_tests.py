@@ -230,6 +230,42 @@ class TestTextPresenceTest(unittest.TestCase):
         result, _ = test.run("beginning of text, middle part, but not the end")
         self.assertFalse(result)
 
+    def test_disjoint_first_and_last_windows(self):
+        """A match must not straddle the gap between the first and last windows."""
+        for head_pad, tail_pad in (("Header: ", " Footer."), ("A long header: ", " Long footer.")):
+            prefix = head_pad + "Authorized "
+            suffix = "invoice from vendor." + tail_pad
+            content = prefix + "after review, the clerk attached documents to the " + suffix
+            for test_type, expected in ((TestType.PRESENT, False), (TestType.ABSENT, True)):
+                with self.subTest(test_type=test_type, head_pad=head_pad):
+                    test = TextPresenceTest(
+                        pdf="test.pdf",
+                        page=1,
+                        id="test_id",
+                        type=test_type.value,
+                        text="Authorized invoice",
+                        first_n=len(prefix),
+                        last_n=len(suffix),
+                    )
+                    self.assertEqual(test.run(content)[0], expected)
+
+    def test_contiguous_first_and_last_windows(self):
+        """Touching or overlapping windows keep contiguous text usable."""
+        content = "Alpha middle Omega"
+        for first_n, last_n in ((9, 9), (11, 11), (40, 40)):
+            with self.subTest(first_n=first_n, last_n=last_n):
+                test = TextPresenceTest(
+                    pdf="test.pdf", page=1, id="test_id", type=TestType.PRESENT.value, text=content, first_n=first_n, last_n=last_n
+                )
+                self.assertTrue(test.run(content)[0])
+
+    def test_duplicate_text_in_overlapping_windows(self):
+        """Do not repeat content shared by two windows."""
+        test = TextPresenceTest(
+            pdf="test.pdf", page=1, id="test_id", type=TestType.ABSENT.value, text="duplicateduplicate", first_n=14, last_n=16
+        )
+        self.assertTrue(test.run("Code duplicate footer")[0])
+
     def test_unicode_normalized_forms(self):
         """Test that e+accent == e_with_accent unicode chars"""
         test = TextPresenceTest(pdf="test.pdf", page=1, id="test_id", type=TestType.PRESENT.value, text="I like to eat at a caf\u00e9")

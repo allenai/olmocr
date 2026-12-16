@@ -132,6 +132,9 @@ class TextPresenceTest(BasePDFTest):
 
     Attributes:
         text: The text string to search for.
+        first_n: Search the first n characters of the normalized text.
+        last_n: Search the last n characters of the normalized text. When both
+            limits are given, only contiguous text inside their union is searched.
     """
 
     text: str
@@ -157,16 +160,19 @@ class TextPresenceTest(BasePDFTest):
             reference_query = reference_query.lower()
             md_content = md_content.lower()
 
+        search_regions = (md_content,)
         if self.first_n and self.last_n:
-            md_content = md_content[: self.first_n] + md_content[-self.last_n :]
+            # Joining disjoint regions makes words on either side of the gap adjacent.
+            if self.first_n + self.last_n < len(md_content):
+                search_regions = (md_content[: self.first_n], md_content[-self.last_n :])
         elif self.first_n:
-            md_content = md_content[: self.first_n]
+            search_regions = (md_content[: self.first_n],)
         elif self.last_n:
-            md_content = md_content[-self.last_n :]
+            search_regions = (md_content[-self.last_n :],)
 
         # Threshold for fuzzy matching derived from max_diffs
         threshold = 1.0 - (self.max_diffs / (len(reference_query) if len(reference_query) > 0 else 1))
-        best_ratio = fuzz.partial_ratio(reference_query, md_content) / 100.0
+        best_ratio = max(fuzz.partial_ratio(reference_query, region) for region in search_regions) / 100.0
 
         if self.type == TestType.PRESENT.value:
             if best_ratio >= threshold:
