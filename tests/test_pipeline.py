@@ -568,3 +568,45 @@ class TestMarkdownPathHandling:
         assert resolved_path.startswith(resolved_workspace), (
             f"BUG: Path traversal attack! Markdown path '{resolved_path}' escapes " f"workspace '{resolved_workspace}'. Paths with ../ should be sanitized."
         )
+
+
+class TestProcessTarball:
+    """Tests for process_tarball extraction of PDFs from a tarball."""
+
+    @staticmethod
+    def _make_tarball(members):
+        import tarfile
+
+        buf = BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for name, content in members:
+                info = tarfile.TarInfo(name=name)
+                info.size = len(content)
+                tar.addfile(info, BytesIO(content))
+        return buf.getvalue()
+
+    @pytest.mark.asyncio
+    async def test_same_basename_in_different_directories_keeps_own_content(self):
+        """PDFs sharing a basename in different tar directories must each be processed with their own bytes."""
+        from olmocr.pipeline import process_tarball
+
+        tarball = self._make_tarball([("2023/report.pdf", b"%PDF-2023"), ("2024/report.pdf", b"%PDF-2024")])
+
+        seen = {}
+
+        async def fake_process_single_pdf(args, worker_id, pdf_orig_path, local_pdf_path):
+            with open(local_pdf_path, "rb") as f:
+                seen[pdf_orig_path] = f.read()
+            return {"Source-File": pdf_orig_path}
+
+        with (
+            patch("olmocr.pipeline.get_s3_bytes_with_backoff", return_value=tarball),
+            patch("olmocr.pipeline.process_single_pdf", side_effect=fake_process_single_pdf),
+        ):
+            docs = await process_tarball(None, 0, "s3://bucket/batch.tar.gz")
+
+        assert len(docs) == 2
+        assert seen == {
+            "s3://bucket/batch.tar.gz::2023/report.pdf": b"%PDF-2023",
+            "s3://bucket/batch.tar.gz::2024/report.pdf": b"%PDF-2024",
+        }

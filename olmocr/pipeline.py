@@ -495,7 +495,8 @@ async def process_tarball(args, worker_id: int, tarball_path: str) -> list:
         with tarfile.open(fileobj=BytesIO(tarball_bytes), mode="r:gz") as tar:
             for member in tar.getmembers():
                 if member.isfile() and member.name.lower().endswith(".pdf"):
-                    local_path = os.path.join(temp_dir, os.path.basename(member.name))
+                    # Prefix with an index so members that share a basename in different directories do not overwrite each other
+                    local_path = os.path.join(temp_dir, f"{len(pdf_files)}_{os.path.basename(member.name)}")
                     with open(local_path, "wb") as f:
                         extracted = tar.extractfile(member)
                         if extracted:
