@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- Fixed `FrontMatterParser` handling of non-mapping YAML, CRLF/empty/line-anchored front matter delimiters, PEP 604 `str | None` annotations, and in-memory samples without `markdown_path`.
+
 ## [v0.4.27](https://github.com/allenai/olmocr/releases/tag/v0.4.27) - 2026-03-12
 
 ## [v0.4.26](https://github.com/allenai/olmocr/releases/tag/v0.4.26) - 2026-03-06

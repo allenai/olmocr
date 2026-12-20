@@ -5,6 +5,8 @@ imported from pipeline.py and other contexts that don't have GPU dependencies.
 """
 
 import logging
+import re
+import types
 from dataclasses import dataclass, fields
 from typing import Any, Dict, Optional, Type, TypeAlias, Union, get_args, get_origin
 
@@ -17,6 +19,9 @@ Sample: TypeAlias = Dict[str, Any]
 
 logger = logging.getLogger(__name__)
 
+_OPENING_DELIMITER_RE = re.compile(r"^---[ \t]*\r?\n")
+_CLOSING_DELIMITER_RE = re.compile(r"(?:\A|\r?\n)---[ \t]*(?:\r?\n|\Z)")
+
 
 @dataclass(frozen=True, slots=True)
 class FrontMatterParser:
@@ -28,27 +33,34 @@ class FrontMatterParser:
 
     front_matter_class: Optional[Type] = None
 
-    def _is_optional_str(self, field_type: Type) -> bool:
-        """Check if a type is Optional[str]."""
+    def _is_optional_str(self, field_type: Any) -> bool:
+        """Check if a type is Optional[str] or str | None."""
         origin = get_origin(field_type)
         args = get_args(field_type)
-        return origin is Union and type(None) in args and str in args
+        return origin in (Union, types.UnionType) and set(args) == {str, type(None)}
 
     def _extract_front_matter_and_text(self, markdown_content: str) -> tuple[Dict[str, Any], str]:
         """Extract YAML front matter and text from markdown content."""
-        if markdown_content.startswith("---\n"):
-            try:
-                # Find the closing --- delimiter
-                end_index = markdown_content.find("\n---", 4)
-                if end_index != -1:
-                    front_matter_str = markdown_content[4:end_index]
-                    text = markdown_content[end_index + 4 :].strip()
+        open_match = _OPENING_DELIMITER_RE.match(markdown_content)
+        if open_match:
+            remaining = markdown_content[open_match.end() :]
+            close_match = _CLOSING_DELIMITER_RE.search(remaining)
+            if close_match:
+                front_matter_str = remaining[: close_match.start()]
+                text = remaining[close_match.end() :].strip()
+                try:
+                    front_matter = yaml.safe_load(front_matter_str)
+                except yaml.YAMLError as e:
+                    logger.warning(f"Failed to parse YAML front matter: {e}")
+                    return {}, markdown_content.strip()
 
-                    # Parse YAML
-                    front_matter = yaml.safe_load(front_matter_str) or {}
-                    return front_matter, text
-            except yaml.YAMLError as e:
-                logger.warning(f"Failed to parse YAML front matter: {e}")
+                if front_matter is None:
+                    return {}, text
+                if not isinstance(front_matter, dict):
+                    logger.warning(f"YAML front matter must be a mapping, got {type(front_matter).__name__}")
+                    return {}, markdown_content.strip()
+
+                return front_matter, text
 
         return {}, markdown_content.strip()
 
@@ -112,7 +124,8 @@ class FrontMatterParser:
         try:
             page_data = self._parse_front_matter(front_matter, text)
         except Exception as e:
-            raise ValueError(f"Error parsing front matter for {sample['markdown_path']}: {e}")
+            source = sample.get("markdown_path", "<in-memory>")
+            raise ValueError(f"Error parsing front matter for {source}: {e}") from e
 
         # Only add page_data field
         sample["page_data"] = page_data
