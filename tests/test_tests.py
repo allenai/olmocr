@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from olmocr.bench.katex.render import BoundingBox, RenderedEquation, SpanInfo
 from olmocr.bench.tests import (
     BaselineTest,
     BasePDFTest,
@@ -1646,6 +1648,44 @@ class TestMathTest(unittest.TestCase):
             self.fail(f"Test failed with: {e}")
 
 
+class TestMathTestErrorHandling(unittest.TestCase):
+    """Offline tests for MathTest KaTeX render-error validation and hypothesis skipping."""
+
+    def test_unrenderable_reference_raises_validation_error(self):
+        failed_render = RenderedEquation(
+            mathml="KaTeX parse error: Undefined control sequence: \\badcmd",
+            spans=[],
+            error="KaTeX parse error: Undefined control sequence: \\badcmd",
+        )
+        with patch("olmocr.bench.tests.render_equation", return_value=failed_render), self.assertRaises(ValidationError):
+            MathTest(pdf="test.pdf", page=1, id="test_id", type=TestType.MATH.value, math=r"\badcmd")
+
+    def test_errored_hypothesis_is_skipped_without_calling_compare(self):
+        valid_ref = RenderedEquation(
+            mathml="<math><semantics><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><annotation>a+b</annotation></semantics></math>",
+            spans=[
+                SpanInfo(text="a", bounding_box=BoundingBox(x=0.0, y=0.0, width=10.0, height=12.0)),
+                SpanInfo(text="+", bounding_box=BoundingBox(x=10.0, y=0.0, width=10.0, height=12.0)),
+                SpanInfo(text="b", bounding_box=BoundingBox(x=20.0, y=0.0, width=10.0, height=12.0)),
+            ],
+            error=None,
+        )
+        failed_hyp = RenderedEquation(
+            mathml="KaTeX parse error: Expected 'EOF', got '}'",
+            spans=[],
+            error="KaTeX parse error: Expected 'EOF', got '}'",
+        )
+
+        with (
+            patch("olmocr.bench.tests.render_equation", side_effect=[valid_ref, failed_hyp]),
+            patch("olmocr.bench.tests.compare_rendered_equations", return_value=False) as mock_compare,
+        ):
+            test = MathTest(pdf="test.pdf", page=1, id="test_id", type=TestType.MATH.value, math="a + b")
+            result, _ = test.run(r"Broken hypothesis: $$\frac{1$$")
+            self.assertFalse(result)
+            mock_compare.assert_not_called()
+
+
 class TestFormatTest(unittest.TestCase):
     """Test the FormatTest class"""
 
@@ -1859,6 +1899,44 @@ And some <b>Important</b> HTML bold text.
         # Content has fancy quotes that should be normalized
         content = "This is **\u201cfancy\u201d \u2018quotes\u2019** here"
         result, _ = test.run(content)
+        self.assertTrue(result)
+
+    def test_html_bold_does_not_match_br_or_blockquote(self):
+        """HTML bold regex must require a tag boundary so <br> or <blockquote> cannot open a <b> match."""
+        test = FormatTest(pdf="test.pdf", page=1, id="test_id", type=TestType.FORMAT.value, text="plain body text", format="bold")
+
+        result, _ = test.run("Intro<br>plain body text and <b>actual bold</b>")
+        self.assertFalse(result)
+
+        result, _ = test.run("Intro<br/>plain body text and <b>actual bold</b>")
+        self.assertFalse(result)
+
+        result, _ = test.run("<blockquote>plain body text and <b>actual bold</b></blockquote>")
+        self.assertFalse(result)
+
+        # Actual <b> tags with and without attributes still match
+        bold_test = FormatTest(pdf="test.pdf", page=1, id="test_id", type=TestType.FORMAT.value, text="actual bold", format="bold")
+        result, _ = bold_test.run('Intro<br>plain body text and <b class="emph">actual bold</b>')
+        self.assertTrue(result)
+
+    def test_html_italic_does_not_match_img_input_or_embed(self):
+        """HTML italic regex must require a tag boundary so <img>, <input>, or <embed> cannot open an <i>/<em> match."""
+        test = FormatTest(pdf="test.pdf", page=1, id="test_id", type=TestType.FORMAT.value, text="plain caption text", format="italic")
+
+        result, _ = test.run('<img src="fig1.png">plain caption text and <i>actual italic</i>')
+        self.assertFalse(result)
+
+        result, _ = test.run('<input type="text">plain caption text and <i>actual italic</i>')
+        self.assertFalse(result)
+
+        result, _ = test.run('<embed src="doc.pdf">plain caption text and <em>actual italic</em>')
+        self.assertFalse(result)
+
+        # Actual <i> and <em> tags with attributes still match
+        italic_test = FormatTest(pdf="test.pdf", page=1, id="test_id", type=TestType.FORMAT.value, text="actual italic", format="italic")
+        result, _ = italic_test.run('<img src="fig1.png">plain caption text and <i class="note">actual italic</i>')
+        self.assertTrue(result)
+        result, _ = italic_test.run('<embed src="doc.pdf">plain caption text and <em data-kind="note">actual italic</em>')
         self.assertTrue(result)
 
 

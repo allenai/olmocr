@@ -1,6 +1,7 @@
 import unittest
 
 from olmocr.bench.katex import compare_rendered_equations, render_equation
+from olmocr.bench.katex.render import BoundingBox, RenderedEquation, SpanInfo
 
 
 class TestRenderedEquationComparison(unittest.TestCase):
@@ -221,3 +222,63 @@ class TestRenderedEquationComparison(unittest.TestCase):
         eq1 = render_equation("\\to", use_cache=False)
         eq2 = render_equation("\\rightarrow", use_cache=False)
         self.assertTrue(compare_rendered_equations(eq1, eq2))
+
+
+class TestCompareRenderedEquationsEdgeCases(unittest.TestCase):
+    """Offline tests for error and empty-reference handling in compare_rendered_equations."""
+
+    def _valid_equation(self, symbol: str = "a") -> RenderedEquation:
+        return RenderedEquation(
+            mathml=f"<math><semantics><mrow><mi>{symbol}</mi></mrow><annotation>{symbol}</annotation></semantics></math>",
+            spans=[SpanInfo(text=symbol, bounding_box=BoundingBox(x=0.0, y=0.0, width=10.0, height=12.0))],
+            error=None,
+        )
+
+    def test_errored_reference_never_matches_valid_hypothesis(self):
+        err_ref = RenderedEquation(
+            mathml="KaTeX parse error: Undefined control sequence: \\badcmd",
+            spans=[],
+            error="KaTeX parse error: Undefined control sequence: \\badcmd",
+        )
+        valid_hyp = self._valid_equation("x")
+        self.assertFalse(compare_rendered_equations(err_ref, valid_hyp))
+
+    def test_errored_equations_never_match_each_other(self):
+        err_ref = RenderedEquation(
+            mathml="KaTeX parse error: Undefined control sequence: \\foo",
+            spans=[],
+            error="KaTeX parse error: Undefined control sequence: \\foo",
+        )
+        err_hyp = RenderedEquation(
+            mathml="KaTeX parse error: Undefined control sequence: \\bar",
+            spans=[],
+            error="KaTeX parse error: Undefined control sequence: \\bar",
+        )
+        self.assertFalse(compare_rendered_equations(err_ref, err_hyp))
+
+    def test_valid_reference_never_matches_errored_hypothesis(self):
+        valid_ref = self._valid_equation("x")
+        err_hyp = RenderedEquation(
+            mathml="KaTeX parse error: Expected 'EOF', got '}'",
+            spans=[],
+            error="KaTeX parse error: Expected 'EOF', got '}'",
+        )
+        err_hyp_with_payload = RenderedEquation(
+            mathml=valid_ref.mathml,
+            spans=valid_ref.spans,
+            error="KaTeX render failed",
+        )
+        self.assertFalse(compare_rendered_equations(valid_ref, err_hyp))
+        self.assertFalse(compare_rendered_equations(valid_ref, err_hyp_with_payload))
+
+    def test_empty_mathml_and_empty_spans_never_match_valid_hypothesis(self):
+        empty_ref = RenderedEquation(mathml="", spans=[], error=None)
+        annotation_only_ref = RenderedEquation(
+            mathml="<math><semantics><annotation>x</annotation></semantics></math>",
+            spans=[],
+            error=None,
+        )
+        valid_hyp = self._valid_equation("x")
+        self.assertFalse(compare_rendered_equations(empty_ref, valid_hyp))
+        self.assertFalse(compare_rendered_equations(empty_ref, empty_ref))
+        self.assertFalse(compare_rendered_equations(annotation_only_ref, valid_hyp))

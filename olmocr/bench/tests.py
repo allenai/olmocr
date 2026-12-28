@@ -270,7 +270,7 @@ class FormatTest(BasePDFTest):
                 formatted_texts.extend(matches)
 
             # HTML headings (<h1> through <h6>)
-            html_heading_pattern = r"<h[1-6][^>]*>(.*?)</h[1-6]>"
+            html_heading_pattern = r"<h[1-6](?:\s[^>]*)?>(.*?)</h[1-6]>"
             matches = re.findall(html_heading_pattern, original_content, re.IGNORECASE | re.DOTALL)
             formatted_texts.extend(matches)
 
@@ -285,7 +285,7 @@ class FormatTest(BasePDFTest):
                 formatted_texts.extend(matches)
 
             # HTML bold patterns
-            html_bold_patterns = [r"<b[^>]*>(.*?)</b>", r"<strong[^>]*>(.*?)</strong>"]  # <b>text</b>  # <strong>text</strong>
+            html_bold_patterns = [r"<b(?:\s[^>]*)?>(.*?)</b>", r"<strong(?:\s[^>]*)?>(.*?)</strong>"]  # <b>text</b>  # <strong>text</strong>
             for pattern in html_bold_patterns:
                 matches = re.findall(pattern, original_content, re.IGNORECASE | re.DOTALL)
                 formatted_texts.extend(matches)
@@ -302,7 +302,7 @@ class FormatTest(BasePDFTest):
                 formatted_texts.extend(matches)
 
             # HTML italic patterns
-            html_italic_patterns = [r"<i[^>]*>(.*?)</i>", r"<em[^>]*>(.*?)</em>"]  # <i>text</i>  # <em>text</em>
+            html_italic_patterns = [r"<i(?:\s[^>]*)?>(.*?)</i>", r"<em(?:\s[^>]*)?>(.*?)</em>"]  # <i>text</i>  # <em>text</em>
             for pattern in html_italic_patterns:
                 matches = re.findall(pattern, original_content, re.IGNORECASE | re.DOTALL)
                 formatted_texts.extend(matches)
@@ -560,7 +560,7 @@ class MathTest(BasePDFTest):
 
         self.reference_render = render_equation(self.math)
 
-        if self.reference_render is None:
+        if self.reference_render is None or self.reference_render.error:
             raise ValidationError(f"Math equation {self.math} was not able to render")
 
     def run(self, content: str) -> Tuple[bool, str]:
@@ -601,7 +601,7 @@ class MathTest(BasePDFTest):
         for hypothesis in equations:
             hypothesis_render = render_equation(hypothesis)
 
-            if not hypothesis_render:
+            if not hypothesis_render or hypothesis_render.error:
                 continue
 
             if compare_rendered_equations(self.reference_render, hypothesis_render):
