@@ -419,7 +419,12 @@ def compare_rendered_equations(reference: RenderedEquation, hypothesis: Rendered
     """
     from bs4 import BeautifulSoup
 
+    if not reference or not hypothesis or reference.error or hypothesis.error:
+        return False
+
     def extract_inner(mathml: str) -> str:
+        if not mathml or not mathml.strip():
+            return ""
         try:
             soup = BeautifulSoup(mathml, "xml")
             semantics = soup.find("semantics")
@@ -439,7 +444,7 @@ def compare_rendered_equations(reference: RenderedEquation, hypothesis: Rendered
 
     reference_inner = normalize(extract_inner(reference.mathml))
     hypothesis_inner = normalize(extract_inner(hypothesis.mathml))
-    if reference_inner in hypothesis_inner:
+    if reference_inner and reference_inner in hypothesis_inner:
         return True
 
     H, R = reference.spans, hypothesis.spans
@@ -447,6 +452,9 @@ def compare_rendered_equations(reference: RenderedEquation, hypothesis: Rendered
     # Filter out any whitespace only spans and remove whitespace from the spans
     H = [replace(span, text=normalize(span.text)) for span in H if normalize(span.text)]
     R = [replace(span, text=normalize(span.text)) for span in R if normalize(span.text)]
+
+    if not H:
+        return False
 
     def expand_span_info(span_info: SpanInfo) -> list[SpanInfo]:
         total_elems = len(span_info.text)

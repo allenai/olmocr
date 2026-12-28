@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- Reject failed KaTeX renders (`RenderedEquation.error`) and empty math references in `MathTest` and `compare_rendered_equations` instead of vacuously returning a match.
+- Require HTML tag-name boundaries in `FormatTest` patterns so tags like `<br>`, `<blockquote>`, `<img>`, and `<embed>` cannot falsely open bold or italic matches.
+
 ## [v0.4.27](https://github.com/allenai/olmocr/releases/tag/v0.4.27) - 2026-03-12
 
 ## [v0.4.26](https://github.com/allenai/olmocr/releases/tag/v0.4.26) - 2026-03-06
